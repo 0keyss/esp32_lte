@@ -5,6 +5,7 @@
 #define TINY_GSM_DEBUG Serial
 
 #include <TinyGsmClient.h>
+#include <ArduinoHttpClient.h>
 
 #define MODEM_TX     27
 #define MODEM_RX     26
@@ -12,13 +13,15 @@
 #define MODEM_FLIGHT 25
 #define LED_PIN      12
 
-const char apn[]      = "internet";
+const char apn[]      = "internet";   // zmien, jesli masz inny APN
 const char gprsUser[] = "";
 const char gprsPass[] = "";
 const char simPIN[]   = "";
 
 HardwareSerial SerialAT(1);
 TinyGsm modem(SerialAT);
+TinyGsmClient client(modem);
+HttpClient http(client, "example.org", 80);
 
 void modemPowerOn() {
     pinMode(LED_PIN, OUTPUT);
@@ -36,7 +39,7 @@ void modemPowerOn() {
 void setup() {
     Serial.begin(115200);
     delay(1500);
-    Serial.println("\n\n=== SIM7600 LTE data test ===");
+    Serial.println("\n\n=== SIM7600 LTE HTTP test ===");
 
     SerialAT.begin(115200, SERIAL_8N1, MODEM_RX, MODEM_TX);
     delay(100);
@@ -88,7 +91,25 @@ void setup() {
     Serial.print("Local IP: ");
     Serial.println(modem.localIP());
 
-    Serial.println("LTE data connected OK");
+    Serial.println("Sending HTTP GET...");
+    int err = http.get("/");
+    if (err != 0) {
+        Serial.print("HTTP GET failed, err = ");
+        Serial.println(err);
+        return;
+    }
+
+    int status = http.responseStatusCode();
+    Serial.print("HTTP status: ");
+    Serial.println(status);
+
+    String body = http.responseBody();
+    Serial.println("Body:");
+    Serial.println(body);
+
+    http.stop();
+
+    Serial.println("HTTP test finished");
 }
 
 void loop() {
