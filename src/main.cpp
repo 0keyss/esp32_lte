@@ -1,6 +1,5 @@
 #include <Arduino.h>
 
-#define TINY_GSM_MODEM_SIM7600
 #define TINY_GSM_RX_BUFFER 1024
 #define TINY_GSM_DEBUG Serial
 
@@ -74,6 +73,7 @@ bool connectLTE() {
 
     Serial.print("Operator: ");
     Serial.println(operName);
+
     Serial.print("Signal quality: ");
     Serial.println(signalQ);
 
@@ -88,7 +88,8 @@ bool connectLTE() {
         return false;
     }
 
-    localIp = modem.localIP();
+    localIp = modem.localIP().toString();
+
     Serial.print("Local IP: ");
     Serial.println(localIp);
 
@@ -98,23 +99,39 @@ bool connectLTE() {
 void startAP() {
     WiFi.mode(WIFI_AP);
     bool ok = WiFi.softAP(ap_ssid, ap_pass);
+
     Serial.print("softAP result: ");
     Serial.println(ok ? "OK" : "FAIL");
+
     Serial.print("AP IP: ");
     Serial.println(WiFi.softAPIP());
 }
 
 void handleRoot() {
     String html;
-    html += "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>";
-    html += "<title>ESP32 LTE status</title></head><body style='font-family:Arial,sans-serif;padding:20px'>";
+    html += "<!doctype html><html><head>";
+    html += "<meta name='viewport' content='width=device-width,initial-scale=1'>";
+    html += "<title>ESP32 LTE status</title>";
+    html += "</head><body style='font-family:Arial,sans-serif;padding:20px'>";
     html += "<h1>ESP32 LTE status</h1>";
-    html += "<p><b>AP SSID:</b> " + String(ap_ssid) + "</p>";
-    html += "<p><b>AP IP:</b> " + WiFi.softAPIP().toString() + "</p>";
-    html += "<p><b>LTE connected:</b> " + String(lteOk ? "YES" : "NO") + "</p>";
-    html += "<p><b>Operator:</b> " + operName + "</p>";
-    html += "<p><b>Signal quality:</b> " + String(signalQ) + "</p>";
-    html += "<p><b>LTE local IP:</b> " + localIp + "</p>";
+    html += "<p><b>AP SSID:</b> ";
+    html += ap_ssid;
+    html += "</p>";
+    html += "<p><b>AP IP:</b> ";
+    html += WiFi.softAPIP().toString();
+    html += "</p>";
+    html += "<p><b>LTE connected:</b> ";
+    html += (lteOk ? "YES" : "NO");
+    html += "</p>";
+    html += "<p><b>Operator:</b> ";
+    html += operName;
+    html += "</p>";
+    html += "<p><b>Signal quality:</b> ";
+    html += String(signalQ);
+    html += "</p>";
+    html += "<p><b>LTE local IP:</b> ";
+    html += localIp;
+    html += "</p>";
     html += "<p>To jest test AP + LTE. Internet dla klientow Wi-Fi jeszcze nie jest routowany.</p>";
     html += "</body></html>";
 
