@@ -5,7 +5,8 @@
 #define TINY_GSM_DEBUG Serial
 
 #include <TinyGsmClient.h>
-#include <ArduinoHttpClient.h>
+#include <WiFi.h>
+#include <WebServer.h>
 
 #define MODEM_TX     27
 #define MODEM_RX     26
@@ -13,15 +14,22 @@
 #define MODEM_FLIGHT 25
 #define LED_PIN      12
 
-const char apn[]      = "internet";   // zmien, jesli masz inny APN
+const char apn[]      = "internet";
 const char gprsUser[] = "";
 const char gprsPass[] = "";
 const char simPIN[]   = "";
 
+const char* ap_ssid = "ESP32-LTE";
+const char* ap_pass = "12345678";
+
 HardwareSerial SerialAT(1);
 TinyGsm modem(SerialAT);
-TinyGsmClient client(modem);
-HttpClient http(client, "example.org", 80);
+WebServer server(80);
+
+bool lteOk = false;
+String localIp = "-";
+String operName = "-";
+int signalQ = -1;
 
 void modemPowerOn() {
     pinMode(LED_PIN, OUTPUT);
@@ -36,21 +44,11 @@ void modemPowerOn() {
     digitalWrite(MODEM_FLIGHT, HIGH);
 }
 
-void setup() {
-    Serial.begin(115200);
-    delay(1500);
-    Serial.println("\n\n=== SIM7600 LTE HTTP test ===");
-
-    SerialAT.begin(115200, SERIAL_8N1, MODEM_RX, MODEM_TX);
-    delay(100);
-
-    modemPowerOn();
-    delay(5000);
-
+bool connectLTE() {
     Serial.println("Initializing modem...");
     if (!modem.init()) {
         Serial.println("modem.init() failed");
-        return;
+        return false;
     }
 
     Serial.print("Modem info: ");
@@ -63,64 +61,98 @@ void setup() {
     Serial.println("Waiting for network...");
     if (!modem.waitForNetwork(120000L, true)) {
         Serial.println("waitForNetwork() failed");
-        return;
+        return false;
     }
 
     if (!modem.isNetworkConnected()) {
         Serial.println("Network not connected");
-        return;
+        return false;
     }
 
-    Serial.print("Operator: ");
-    Serial.println(modem.getOperator());
+    operName = modem.getOperator();
+    signalQ = modem.getSignalQuality();
 
+    Serial.print("Operator: ");
+    Serial.println(operName);
     Serial.print("Signal quality: ");
-    Serial.println(modem.getSignalQuality());
+    Serial.println(signalQ);
 
     Serial.println("Connecting packet data...");
     if (!modem.gprsConnect(apn, gprsUser, gprsPass)) {
         Serial.println("gprsConnect() failed");
-        return;
+        return false;
     }
 
     if (!modem.isGprsConnected()) {
         Serial.println("Packet data not connected");
-        return;
+        return false;
     }
 
+    localIp = modem.localIP();
     Serial.print("Local IP: ");
-    Serial.println(modem.localIP());
+    Serial.println(localIp);
 
-    Serial.println("Sending HTTP GET...");
-    int err = http.get("/");
-    if (err != 0) {
-        Serial.print("HTTP GET failed, err = ");
-        Serial.println(err);
-        return;
-    }
+    return true;
+}
 
-    int status = http.responseStatusCode();
-    Serial.print("HTTP status: ");
-    Serial.println(status);
+void startAP() {
+    WiFi.mode(WIFI_AP);
+    bool ok = WiFi.softAP(ap_ssid, ap_pass);
+    Serial.print("softAP result: ");
+    Serial.println(ok ? "OK" : "FAIL");
+    Serial.print("AP IP: ");
+    Serial.println(WiFi.softAPIP());
+}
 
-    String body = http.responseBody();
-    Serial.println("Body:");
-    Serial.println(body);
+void handleRoot() {
+    String html;
+    html += "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>";
+    html += "<title>ESP32 LTE status</title></head><body style='font-family:Arial,sans-serif;padding:20px'>";
+    html += "<h1>ESP32 LTE status</h1>";
+    html += "<p><b>AP SSID:</b> " + String(ap_ssid) + "</p>";
+    html += "<p><b>AP IP:</b> " + WiFi.softAPIP().toString() + "</p>";
+    html += "<p><b>LTE connected:</b> " + String(lteOk ? "YES" : "NO") + "</p>";
+    html += "<p><b>Operator:</b> " + operName + "</p>";
+    html += "<p><b>Signal quality:</b> " + String(signalQ) + "</p>";
+    html += "<p><b>LTE local IP:</b> " + localIp + "</p>";
+    html += "<p>To jest test AP + LTE. Internet dla klientow Wi-Fi jeszcze nie jest routowany.</p>";
+    html += "</body></html>";
 
-    http.stop();
+    server.send(200, "text/html", html);
+}
 
-    Serial.println("HTTP test finished");
+void setup() {
+    Serial.begin(115200);
+    delay(1500);
+    Serial.println("\n\n=== SIM7600 + SoftAP test ===");
+
+    SerialAT.begin(115200, SERIAL_8N1, MODEM_RX, MODEM_TX);
+    delay(100);
+
+    modemPowerOn();
+    delay(5000);
+
+    lteOk = connectLTE();
+
+    startAP();
+
+    server.on("/", handleRoot);
+    server.begin();
+    Serial.println("HTTP server started");
 }
 
 void loop() {
     modem.maintain();
+    server.handleClient();
 
     static uint32_t last = 0;
     if (millis() - last > 10000) {
         last = millis();
-        Serial.print("Network: ");
-        Serial.print(modem.isNetworkConnected() ? "YES" : "NO");
-        Serial.print(" | Data: ");
-        Serial.println(modem.isGprsConnected() ? "YES" : "NO");
+        Serial.print("LTE: ");
+        Serial.print(modem.isNetworkConnected() ? "NET-YES" : "NET-NO");
+        Serial.print(" | DATA: ");
+        Serial.print(modem.isGprsConnected() ? "YES" : "NO");
+        Serial.print(" | AP clients: ");
+        Serial.println(WiFi.softAPgetStationNum());
     }
 }
